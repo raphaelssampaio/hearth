@@ -116,3 +116,100 @@ export async function createCurriculumFromExcel(
   revalidatePath("/import");
   return { error: null, success: true };
 }
+
+// ─── Subject mutations ────────────────────────────────────────────────────────
+
+export type SubjectFormState = { error: string | null; success: boolean };
+
+export async function createSubject(
+  prevState: SubjectFormState,
+  formData: FormData,
+): Promise<SubjectFormState> {
+  const cookieStore = await cookies();
+  const supabase = createClient(cookieStore);
+
+  const plan_id = formData.get("plan_id") as string;
+  const name = (formData.get("name") as string)?.trim();
+  const color = (formData.get("color") as string) || "#7EC87E";
+  const materials = (formData.get("materials") as string) || null;
+  const notes = (formData.get("notes") as string) || null;
+
+  if (!plan_id || !name) {
+    return { error: "Nome é obrigatório", success: false };
+  }
+
+  const { error } = await supabase
+    .from("subjects")
+    .insert({ plan_id, name, color, materials, notes });
+
+  if (error) return { error: error.message, success: false };
+  revalidatePath("/curriculum");
+  return { error: null, success: true };
+}
+
+export async function updateSubject(
+  id: string,
+  prevState: SubjectFormState,
+  formData: FormData,
+): Promise<SubjectFormState> {
+  const cookieStore = await cookies();
+  const supabase = createClient(cookieStore);
+
+  const name = (formData.get("name") as string)?.trim();
+  const color = (formData.get("color") as string) || "#7EC87E";
+  const materials = (formData.get("materials") as string) || null;
+  const notes = (formData.get("notes") as string) || null;
+
+  if (!name) return { error: "Nome é obrigatório", success: false };
+
+  const { error } = await supabase
+    .from("subjects")
+    .update({ name, color, materials, notes })
+    .eq("id", id);
+
+  if (error) return { error: error.message, success: false };
+  revalidatePath("/curriculum");
+  return { error: null, success: true };
+}
+
+export async function deleteSubject(id: string): Promise<void> {
+  const cookieStore = await cookies();
+  const supabase = createClient(cookieStore);
+  const { error } = await supabase.from("subjects").delete().eq("id", id);
+  if (error) throw error;
+  revalidatePath("/curriculum");
+}
+
+// ─── Plan mutations ───────────────────────────────────────────────────────────
+
+export async function updateCurriculumPlan(
+  id: string,
+  formData: FormData,
+): Promise<void> {
+  const cookieStore = await cookies();
+  const supabase = createClient(cookieStore);
+
+  const school_year = parseInt(formData.get("school_year") as string, 10);
+  const phase = formData.get("phase") as string;
+
+  if (!school_year || !phase) return;
+
+  const { error } = await supabase
+    .from("curriculum_plans")
+    .update({ school_year, phase })
+    .eq("id", id);
+
+  if (error) throw error;
+  revalidatePath("/curriculum");
+}
+
+export async function deleteCurriculumPlan(id: string): Promise<void> {
+  const cookieStore = await cookies();
+  const supabase = createClient(cookieStore);
+  const { error } = await supabase
+    .from("curriculum_plans")
+    .delete()
+    .eq("id", id);
+  if (error) throw error;
+  revalidatePath("/curriculum");
+}

@@ -110,3 +110,71 @@ export async function toggleSessionLog(
   revalidatePath("/week");
   return null;
 }
+
+// ─── Session mutations ────────────────────────────────────────────────────────
+
+export type SessionFormState = { error: string | null; success: boolean };
+
+export async function createWeeklySession(
+  prevState: SessionFormState,
+  formData: FormData,
+): Promise<SessionFormState> {
+  const cookieStore = await cookies();
+  const supabase = createClient(cookieStore);
+
+  const plan_id = formData.get("plan_id") as string;
+  const subject_id = formData.get("subject_id") as string;
+  const day_of_week = parseInt(formData.get("day_of_week") as string, 10);
+  const time_slot = (formData.get("time_slot") as string)?.trim();
+  const duration_min = parseInt(formData.get("duration_min") as string, 10);
+
+  if (!plan_id || !subject_id || isNaN(day_of_week) || !time_slot || isNaN(duration_min)) {
+    return { error: "Preencha todos os campos obrigatórios", success: false };
+  }
+
+  const { error } = await supabase.from("weekly_sessions").insert({
+    plan_id,
+    subject_id,
+    day_of_week,
+    time_slot,
+    duration_min,
+  });
+
+  if (error) return { error: error.message, success: false };
+  revalidatePath("/week");
+  return { error: null, success: true };
+}
+
+export async function updateWeeklySession(
+  id: string,
+  prevState: SessionFormState,
+  formData: FormData,
+): Promise<SessionFormState> {
+  const cookieStore = await cookies();
+  const supabase = createClient(cookieStore);
+
+  const day_of_week = parseInt(formData.get("day_of_week") as string, 10);
+  const time_slot = (formData.get("time_slot") as string)?.trim();
+  const duration_min = parseInt(formData.get("duration_min") as string, 10);
+
+  if (isNaN(day_of_week) || !time_slot || isNaN(duration_min)) {
+    return { error: "Preencha todos os campos obrigatórios", success: false };
+  }
+
+  const { error } = await supabase
+    .from("weekly_sessions")
+    .update({ day_of_week, time_slot, duration_min })
+    .eq("id", id);
+
+  if (error) return { error: error.message, success: false };
+  revalidatePath("/week");
+  return { error: null, success: true };
+}
+
+export async function deleteWeeklySession(id: string): Promise<void> {
+  const cookieStore = await cookies();
+  const supabase = createClient(cookieStore);
+  const { error } = await supabase.from("weekly_sessions").delete().eq("id", id);
+  if (error) throw error;
+  revalidatePath("/week");
+}

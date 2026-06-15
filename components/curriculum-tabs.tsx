@@ -12,9 +12,11 @@ const PHASES = [
 
 interface CurriculumTabsProps {
   plans: CurriculumPlanWithSubjects[];
+  isEditing: boolean;
+  onDeletePlan: (id: string) => void;
 }
 
-export function CurriculumTabs({ plans }: CurriculumTabsProps) {
+export function CurriculumTabs({ plans, isEditing, onDeletePlan }: CurriculumTabsProps) {
   const phases = PHASES.filter((p) => plans.some((pl) => pl.phase === p.value));
   const defaultTab = phases[0]?.value ?? "fundamental";
 
@@ -36,7 +38,12 @@ export function CurriculumTabs({ plans }: CurriculumTabsProps) {
           {plans
             .filter((pl) => pl.phase === p.value)
             .map((plan) => (
-              <CurriculumPlanCard key={plan.id} plan={plan} />
+              <CurriculumPlanCard
+                key={plan.id}
+                plan={plan}
+                isEditing={isEditing}
+                onDeletePlan={onDeletePlan}
+              />
             ))}
         </TabsContent>
       ))}

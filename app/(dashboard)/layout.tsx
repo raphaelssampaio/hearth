@@ -1,4 +1,4 @@
-import { getChildren } from "@/lib/actions/children";
+import { getChildrenWithActive } from "@/lib/actions/children-context";
 import { Sidebar } from "@/components/sidebar";
 
 export default async function DashboardLayout({
@@ -6,7 +6,11 @@ export default async function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const childrenData = await getChildren();
+  const { children: childrenData, activeChild } = await getChildrenWithActive();
 
-  return <Sidebar childrenData={childrenData}>{children}</Sidebar>;
+  return (
+    <Sidebar childrenData={childrenData} activeChild={activeChild}>
+      {children}
+    </Sidebar>
+  );
 }

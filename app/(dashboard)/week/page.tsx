@@ -1,10 +1,10 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { IconCalendarWeek, IconFileImport } from "@tabler/icons-react";
-import { getChildren } from "@/lib/actions/children";
+import { requireActiveChild } from "@/lib/get-active-child";
 import { getCurrentPlan, getWeekLogs } from "@/lib/actions/week";
 import { getWeekRange } from "@/lib/utils";
-import { WeekGrid } from "@/components/week-grid";
+import { WeekEditorShell } from "@/components/week-editor-shell";
 import { Button } from "@/components/ui/button";
 
 interface WeekPageProps {
@@ -12,29 +12,8 @@ interface WeekPageProps {
 }
 
 async function WeekContent({ weekStart }: { weekStart: string }) {
-  const children = await getChildren();
-  const firstChild = children[0];
-
-  if (!firstChild) {
-    return (
-      <div className="flex flex-col items-center justify-center py-24 text-center">
-        <div className="w-12 h-12 rounded-xl bg-stone-100 dark:bg-stone-800 flex items-center justify-center mb-4">
-          <IconCalendarWeek size={24} className="text-stone-400" />
-        </div>
-        <h2 className="text-sm font-medium text-stone-600 dark:text-stone-300 mb-1">
-          Nenhum filho cadastrado
-        </h2>
-        <p className="text-xs text-stone-400 mb-6">
-          Cadastre um filho para visualizar a semana
-        </p>
-        <Button asChild className="bg-green-700 hover:bg-green-800">
-          <Link href="/">Ir para início</Link>
-        </Button>
-      </div>
-    );
-  }
-
-  const plan = await getCurrentPlan(firstChild.id);
+  const child = await requireActiveChild();
+  const plan = await getCurrentPlan(child.id);
 
   if (!plan) {
     return (
@@ -46,7 +25,7 @@ async function WeekContent({ weekStart }: { weekStart: string }) {
           Nenhum currículo ativo
         </h2>
         <p className="text-xs text-stone-400 mb-6">
-          Importe o currículo de {firstChild.name} para ver a semana
+          Importe o currículo de {child.name} para ver a semana
         </p>
         <Button asChild className="bg-green-700 hover:bg-green-800 gap-1.5">
           <Link href="/import">
@@ -58,13 +37,13 @@ async function WeekContent({ weekStart }: { weekStart: string }) {
     );
   }
 
-  const logs = await getWeekLogs(firstChild.id, weekStart);
+  const logs = await getWeekLogs(child.id, weekStart);
 
   return (
-    <WeekGrid
+    <WeekEditorShell
       plan={plan}
       logs={logs}
-      childId={firstChild.id}
+      childId={child.id}
       weekStart={weekStart}
     />
   );

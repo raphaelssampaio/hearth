@@ -1,13 +1,17 @@
 "use client";
 
-import { useOptimistic, useTransition } from "react";
+import { useOptimistic, useTransition, startTransition } from "react";
 import { useRouter } from "next/navigation";
-import { toggleSessionLog } from "@/lib/actions/week";
+import { IconPlus } from "@tabler/icons-react";
+import { cn } from "@/lib/utils";
+import { toggleSessionLog, deleteWeeklySession } from "@/lib/actions/week";
 import { WeekCell } from "@/components/week-cell";
+import { AddSessionDialog } from "@/components/add-session-dialog";
 import type {
   CurriculumPlanWithSubjects,
   DailyLog,
   Subject,
+  SubjectWithSessions,
   WeeklySession,
   WeeklySessionWithSubject,
 } from "@/types";
@@ -31,12 +35,20 @@ interface WeekGridProps {
   logs: DailyLog[];
   childId: string;
   weekStart: string;
+  isEditing?: boolean;
 }
 
-export function WeekGrid({ plan, logs, childId, weekStart }: WeekGridProps) {
+export function WeekGrid({
+  plan,
+  logs,
+  childId,
+  weekStart,
+  isEditing = false,
+}: WeekGridProps) {
   const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const [isPending, startLogTransition] = useTransition();
 
+  // ─── Optimistic logs ───────────────────────────────────────────────────────
   const [optimisticLogs, updateOptimisticLog] = useOptimistic(
     logs,
     (state: DailyLog[], action: LogAction) => {
@@ -69,8 +81,8 @@ export function WeekGrid({ plan, logs, childId, weekStart }: WeekGridProps) {
     },
   );
 
-  // Flatten sessions with their parent subject attached
-  const allSessions: WeeklySessionWithSubject[] = plan.subjects.flatMap(
+  // ─── Optimistic sessions ───────────────────────────────────────────────────
+  const initialSessions: WeeklySessionWithSubject[] = plan.subjects.flatMap(
     (subject) =>
       (subject.weekly_sessions ?? []).map(
         (session): WeeklySessionWithSubject => ({
@@ -80,10 +92,22 @@ export function WeekGrid({ plan, logs, childId, weekStart }: WeekGridProps) {
       ),
   );
 
-  // Unique time slots, sorted chronologically
-  const timeSlots = [...new Set(allSessions.map((s) => s.time_slot))].sort(
-    (a, b) => parseTimeSlot(a) - parseTimeSlot(b),
+  const [optimisticSessions, removeSession] = useOptimistic(
+    initialSessions,
+    (state, id: string) => state.filter((s) => s.id !== id),
   );
+
+  function handleDeleteSession(id: string) {
+    startTransition(async () => {
+      removeSession(id);
+      await deleteWeeklySession(id);
+    });
+  }
+
+  // ─── Time slots from optimistic sessions ──────────────────────────────────
+  const timeSlots = [
+    ...new Set(optimisticSessions.map((s) => s.time_slot)),
+  ].sort((a, b) => parseTimeSlot(a) - parseTimeSlot(b));
 
   // Grid: time_slot → day_of_week → sessions[]
   const grid = new Map<string, Map<number, WeeklySessionWithSubject[]>>();
@@ -92,24 +116,24 @@ export function WeekGrid({ plan, logs, childId, weekStart }: WeekGridProps) {
     for (let d = 0; d < 5; d++) dayMap.set(d, []);
     grid.set(slot, dayMap);
   }
-  for (const session of allSessions) {
+  for (const session of optimisticSessions) {
     grid.get(session.time_slot)?.get(session.day_of_week)?.push(session);
   }
 
-  // Week date objects (Mon → Fri)
+  // ─── Week dates ────────────────────────────────────────────────────────────
   const weekDates = Array.from({ length: 5 }, (_, i) => {
     const d = new Date(weekStart + "T12:00:00");
     d.setDate(d.getDate() + i);
     return d;
   });
 
-  // Progress
-  const totalScheduled = allSessions.length;
+  // ─── Progress ──────────────────────────────────────────────────────────────
+  const totalScheduled = optimisticSessions.length;
   const doneCount = optimisticLogs.filter((l) => l.status === "done").length;
   const progressPct =
     totalScheduled > 0 ? Math.round((doneCount / totalScheduled) * 100) : 0;
 
-  // Week label
+  // ─── Week label ────────────────────────────────────────────────────────────
   const s = weekDates[0];
   const e = weekDates[4];
   const mon = e
@@ -129,17 +153,15 @@ export function WeekGrid({ plan, logs, childId, weekStart }: WeekGridProps) {
     );
     const currentStatus = existing?.status ?? null;
     const nextStatus: "done" | "skipped" | null =
-      currentStatus === null
-        ? "done"
-        : currentStatus === "done"
-          ? "skipped"
-          : null;
+      currentStatus === null ? "done" : currentStatus === "done" ? "skipped" : null;
 
-    startTransition(async () => {
+    startLogTransition(async () => {
       updateOptimisticLog({ sessionId: session.id, date, newStatus: nextStatus });
       await toggleSessionLog(childId, session.id, date, currentStatus);
     });
   }
+
+  const subjects = plan.subjects as SubjectWithSessions[];
 
   return (
     <div className="flex flex-col gap-4">
@@ -181,7 +203,12 @@ export function WeekGrid({ plan, logs, childId, weekStart }: WeekGridProps) {
       </div>
 
       {/* Grid */}
-      <div className="overflow-x-auto">
+      <div
+        className={cn(
+          "overflow-x-auto rounded-xl transition-all",
+          isEditing && "outline outline-2 outline-dashed outline-green-300 dark:outline-green-700 outline-offset-2",
+        )}
+      >
         <div className="min-w-[640px]">
           {/* Header row */}
           <div className="grid grid-cols-[72px_repeat(5,1fr)] gap-1.5 mb-2">
@@ -204,17 +231,37 @@ export function WeekGrid({ plan, logs, childId, weekStart }: WeekGridProps) {
                 key={slot}
                 className="grid grid-cols-[72px_repeat(5,1fr)] gap-1.5 mb-1.5"
               >
-                {/* Time label */}
                 <div className="flex items-start justify-end pt-2.5 pr-3 text-[11px] font-mono text-stone-400 dark:text-stone-500">
                   {slot}
                 </div>
 
-                {/* Day cells */}
                 {Array.from({ length: 5 }, (_, day) => {
                   const sessions = dayMap.get(day) ?? [];
                   const date = weekDates[day].toISOString().split("T")[0];
 
                   if (sessions.length === 0) {
+                    if (isEditing) {
+                      return (
+                        <AddSessionDialog
+                          key={day}
+                          planId={plan.id}
+                          subjects={subjects}
+                          defaultDay={day}
+                          defaultTimeSlot={slot}
+                          trigger={
+                            <button
+                              type="button"
+                              className="min-h-[52px] rounded-lg border border-dashed border-stone-200 dark:border-stone-700 flex items-center justify-center transition-colors hover:border-green-300 hover:bg-green-50/30 dark:hover:bg-green-950/20 group/empty"
+                            >
+                              <IconPlus
+                                size={14}
+                                className="text-stone-300 group-hover/empty:text-green-500 transition-colors"
+                              />
+                            </button>
+                          }
+                        />
+                      );
+                    }
                     return (
                       <div
                         key={day}
@@ -228,8 +275,7 @@ export function WeekGrid({ plan, logs, childId, weekStart }: WeekGridProps) {
                       {sessions.map((session) => {
                         const log =
                           optimisticLogs.find(
-                            (l) =>
-                              l.session_id === session.id && l.date === date,
+                            (l) => l.session_id === session.id && l.date === date,
                           ) ?? null;
                         return (
                           <WeekCell
@@ -240,9 +286,32 @@ export function WeekGrid({ plan, logs, childId, weekStart }: WeekGridProps) {
                             onToggle={() => handleToggle(session, date)}
                             optimisticStatus={log?.status ?? null}
                             isPending={isPending}
+                            isEditing={isEditing}
+                            onDelete={handleDeleteSession}
                           />
                         );
                       })}
+
+                      {/* Add to existing slot in edit mode */}
+                      {isEditing && (
+                        <AddSessionDialog
+                          planId={plan.id}
+                          subjects={subjects}
+                          defaultDay={day}
+                          defaultTimeSlot={slot}
+                          trigger={
+                            <button
+                              type="button"
+                              className="min-h-[24px] rounded border border-dashed border-stone-200 dark:border-stone-700 flex items-center justify-center transition-colors hover:border-green-300 hover:bg-green-50/30 dark:hover:bg-green-950/20 group/addmore"
+                            >
+                              <IconPlus
+                                size={10}
+                                className="text-stone-300 group-hover/addmore:text-green-500 transition-colors"
+                              />
+                            </button>
+                          }
+                        />
+                      )}
                     </div>
                   );
                 })}
@@ -251,6 +320,16 @@ export function WeekGrid({ plan, logs, childId, weekStart }: WeekGridProps) {
           })}
         </div>
       </div>
+
+      {/* Add new time slot row when editing */}
+      {isEditing && (
+        <div className="flex items-center justify-center pt-1">
+          <AddSessionDialog
+            planId={plan.id}
+            subjects={subjects}
+          />
+        </div>
+      )}
     </div>
   );
 }
