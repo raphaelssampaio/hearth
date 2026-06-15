@@ -93,3 +93,35 @@ export type JournalEntry = {
   content: string;
   created_at: string;
 };
+
+export type ParsedSession = {
+  day_of_week: number;
+  time_slot: string;
+  duration_min: number;
+};
+
+export type ParsedSubject = {
+  name: string;
+  color: string;
+  materials: string;
+  sessions: ParsedSession[];
+};
+
+export type ParsedPlan = {
+  grade: number;
+  school_year: number;
+  phase: "infantil" | "fundamental" | "medio";
+  subjects: ParsedSubject[];
+};
+
+export type WeeklySessionWithSubject = WeeklySession & {
+  subject: Subject;
+};
+
+export type SubjectWithSessions = Subject & {
+  weekly_sessions: WeeklySession[];
+};
+
+export type CurriculumPlanWithSubjects = CurriculumPlan & {
+  subjects: SubjectWithSessions[];
+};
